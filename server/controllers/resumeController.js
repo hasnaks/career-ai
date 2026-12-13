@@ -131,15 +131,7 @@ async function analyzeResume(req, res) {
   // labelled as rule-based.
   const ai = await aiAnalyze(resume.text, rulesResult, role.title);
   if (ai.ok && ai.data) {
-    result = {
-      ...ai.data,
-      skills: rulesResult.skills,
-      categoryScores: rulesResult.categoryScores,
-      keywordMatch: rulesResult.keywordMatch,
-      matchedSkills: rulesResult.matchedSkills,
-      missingSkills: rulesResult.missingSkills,
-      experience: rulesResult.experience,
-    };
+    result = ai.data;
     analysisSource = ANALYSIS_SOURCE.AI;
     analysisNotice = ai.notice;
   } else if (ai.notice) {

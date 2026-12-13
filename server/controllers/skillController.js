@@ -1,6 +1,7 @@
 const Analysis = require("../models/Analysis");
 const Activity = require("../models/Activity");
 const { skillGap, normalizeSkillList } = require("../services/matchingService");
+const { explainSkillGap, buildSkillGapInsights } = require("../services/aiService");
 const CareerRole = require("../models/CareerRole");
 const { SKILL_CATALOG } = require("../config/constants");
 
@@ -22,9 +23,15 @@ async function latestStudentSkills(userId) {
  */
 async function gap(req, res) {
   const roles = await listPublishedRoles();
-  const skills = normalizeSkillList(req.body.skills || []).length
-    ? normalizeSkillList(req.body.skills)
-    : await latestStudentSkills(req.user._id);
+  const bodySkills = normalizeSkillList(req.body.skills || []);
+  const latestAnalysis = req.body.roleId
+    ? await Analysis.findOne({ user: req.user._id, status: "completed" }).sort({ analyzedAt: -1 })
+    : null;
+  const skills = bodySkills.length
+    ? bodySkills
+    : latestAnalysis
+      ? normalizeSkillList(latestAnalysis.skills)
+      : await latestStudentSkills(req.user._id);
 
   if (!req.body.roleId) {
     return res.json({
@@ -41,6 +48,19 @@ async function gap(req, res) {
   if (!role) return res.status(404).json({ message: "That career role was not found." });
 
   const result = skillGap(role, skills);
+  const ai = latestAnalysis
+    ? await explainSkillGap({
+        resumeProfile: {
+          summary: latestAnalysis.summary,
+          targetRole: latestAnalysis.targetRole,
+          experience: latestAnalysis.experience,
+          strengths: latestAnalysis.strengths,
+        },
+        skills,
+        gap: result,
+      })
+    : { ok: false, error: "No analyzed resume is available for AI explanations." };
+  const gapInsights = buildSkillGapInsights(result, ai);
 
   await Activity.log({
     user: req.user._id,
@@ -54,6 +74,8 @@ async function gap(req, res) {
     ...result,
     roles,
     skills,
+    gapInsights,
+    gapAnalysisSource: gapInsights.source,
     priorityLegend: {
       Critical: "Weight 85 or higher",
       Important: "Weight 72 to 84",

@@ -124,9 +124,12 @@ export async function getRecommendations(skills) {
   return rankRoles(jobRoles, skills);
 }
 
-export async function getRoadmap(roleId = "full-stack") {
+export async function getRoadmap(roleId = "full-stack", options = {}) {
   if (!USE_MOCK) {
-    const response = await api.getRoadmap(roleId);
+    const params = options.includeLearningRecommendations
+      ? { includeLearningRecommendations: "true" }
+      : undefined;
+    const response = await api.getRoadmap(roleId, params);
     return response.data;
   }
   await delay(120);

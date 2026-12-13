@@ -25,10 +25,11 @@ let adminToken;
 let analysisId;
 let resumeId;
 
-async function apiRequest(path, { method = "GET", token, body, form } = {}) {
+async function apiRequest(path, { method = "GET", token, body, form, origin } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (origin) headers.Origin = origin;
 
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -88,6 +89,55 @@ test("health endpoint responds", async () => {
   assert.equal(status, 200);
   assert.equal(body.status, "ok");
   assert.equal(body.aiEnabled, false);
+});
+
+test("Helmet sets security headers without imposing a content security policy", async () => {
+  const { status, headers } = await apiRequest("/health");
+  assert.equal(status, 200);
+  assert.equal(headers.get("x-content-type-options"), "nosniff");
+  assert.equal(headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.equal(headers.get("content-security-policy"), null);
+  assert.equal(headers.get("strict-transport-security"), null);
+});
+
+test("development CORS allows localhost on a non-default port", async () => {
+  const origin = "http://localhost:4317";
+  const { status, headers } = await apiRequest("/health", { origin });
+  assert.equal(status, 200);
+  assert.equal(headers.get("access-control-allow-origin"), origin);
+});
+
+test("production CORS allows configured origins only and accepts originless requests", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousClientOrigin = process.env.CLIENT_ORIGIN;
+  let productionServer;
+
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.CLIENT_ORIGIN = "https://careerai.example";
+    const app = createApp();
+    await new Promise((resolve) => {
+      productionServer = app.listen(0, "127.0.0.1", resolve);
+    });
+    const productionUrl = `http://127.0.0.1:${productionServer.address().port}/api/health`;
+
+    const allowed = await fetch(productionUrl, { headers: { Origin: "https://careerai.example" } });
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://careerai.example");
+
+    for (const origin of ["http://localhost:5173", "http://127.0.0.1:4317", "https://other.example"]) {
+      const rejected = await fetch(productionUrl, { headers: { Origin: origin } });
+      assert.equal(rejected.headers.get("access-control-allow-origin"), null);
+    }
+
+    const originless = await fetch(productionUrl);
+    assert.equal(originless.status, 200);
+  } finally {
+    if (productionServer) await new Promise((resolve) => productionServer.close(resolve));
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousClientOrigin === undefined) delete process.env.CLIENT_ORIGIN;
+    else process.env.CLIENT_ORIGIN = previousClientOrigin;
+  }
 });
 
 test("student registration returns a token and a student role", async () => {

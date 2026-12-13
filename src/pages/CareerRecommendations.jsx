@@ -344,6 +344,22 @@ export default function CareerRecommendations() {
               <Typography sx={{ fontSize: 13.5, color: "#3E4C69", lineHeight: 1.7, mb: 2.5 }}>
                 {selected.description}
               </Typography>
+              <Box sx={{ mb: 2.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
+                  <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Why this role fits</Typography>
+                  <Chip
+                    size="small"
+                    label={selected.recommendationSource === "ai" ? "AI-assisted" : "Rule-based"}
+                    sx={{ height: 23, fontSize: 10.5, bgcolor: "#F2F5FC", color: "#55617D" }}
+                  />
+                </Stack>
+                <Typography sx={{ fontSize: 12.5, color: tokens.textMuted, lineHeight: 1.65 }}>
+                  {selected.explanation}
+                </Typography>
+                <Typography sx={{ fontSize: 12.5, color: "#3E4C69", lineHeight: 1.65, mt: 1 }}>
+                  {selected.suitability || selected.explanation}
+                </Typography>
+              </Box>
               <LinearProgress
                 variant="determinate"
                 value={selected.match}
@@ -406,6 +422,17 @@ export default function CareerRecommendations() {
                   Indicative salary · {selected.growth}
                 </Typography>
                 <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{selected.salary}</Typography>
+              </Box>
+
+              <Box sx={{ mt: 2.5 }}>
+                <Typography sx={{ fontSize: 12.5, fontWeight: 600, mb: 1 }}>Practical next steps</Typography>
+                <Stack spacing={0.75}>
+                  {(selected.nextSteps || []).map((step, index) => (
+                    <Typography key={`${index}-${step}`} sx={{ fontSize: 12.5, color: tokens.textMuted, lineHeight: 1.6 }}>
+                      {index + 1}. {step}
+                    </Typography>
+                  ))}
+                </Stack>
               </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2.5, pt: 1 }}>

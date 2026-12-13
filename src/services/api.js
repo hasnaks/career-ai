@@ -141,8 +141,8 @@ export function getAnalysisHistory() {
 }
 
 /** GET /career/roadmap/:roleId */
-export function getRoadmap(roleId) {
-  return api.get(endpoints.roadmap(roleId));
+export function getRoadmap(roleId, params) {
+  return api.get(endpoints.roadmap(roleId), { params });
 }
 
 /** PATCH /career/roadmap/:roleId/progress */

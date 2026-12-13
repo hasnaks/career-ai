@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -23,6 +24,7 @@ import DashboardCard from "../components/DashboardCard";
 import EmptyState from "../components/EmptyState";
 import LoadingSpinner from "../components/LoadingSpinner";
 import { useCareer } from "../context/CareerContext";
+import { USE_MOCK, getRoadmap } from "../services/careerService";
 import { tokens } from "../theme";
 
 const LEVEL_COLORS = {
@@ -42,6 +44,30 @@ function phaseStatus(phase) {
 export default function LearningRoadmap() {
   const navigate = useNavigate();
   const { roadmap, roadmapProgress, toggleTopic, resetRoadmap, loading } = useCareer();
+  const [learningPlan, setLearningPlan] = useState(null);
+  const [learningPlanSource, setLearningPlanSource] = useState("rules");
+
+  useEffect(() => {
+    let cancelled = false;
+    if (loading || USE_MOCK || !roadmap.roleId) return () => { cancelled = true; };
+
+    getRoadmap(roadmap.roleId, { includeLearningRecommendations: true })
+      .then((result) => {
+        if (cancelled) return;
+        setLearningPlan(result.learningRecommendations || null);
+        setLearningPlanSource(result.learningRecommendationsSource || "rules");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLearningPlan(null);
+          setLearningPlanSource("rules");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, roadmap.roleId]);
 
   if (loading) {
     return <LoadingSpinner label="Loading your roadmap…" py={10} />;
@@ -96,6 +122,72 @@ export default function LearningRoadmap() {
           />
         </Stack>
       </Box>
+
+      {!USE_MOCK && learningPlan && (
+        <DashboardCard
+          title="Personalised skill recommendations"
+          subtitle={learningPlan.summary}
+          icon={<Sparkles size={17} />}
+          action={(
+            <Chip
+              size="small"
+              label={learningPlanSource === "ai" ? "AI-assisted" : "Rule-based"}
+              sx={{ height: 22, fontSize: 10.5, bgcolor: "#F2F5FC", color: "#55617D" }}
+            />
+          )}
+        >
+          {learningPlan.items.length ? (
+            <Stack spacing={0} divider={<Divider flexItem />}>
+              {learningPlan.items.map((item) => (
+                <Box key={item.skill} sx={{ py: 2, "&:first-of-type": { pt: 0.5 }, "&:last-of-type": { pb: 0.5 } }}>
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.75 }}>
+                    <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>
+                      {String(item.sequence).padStart(2, "0")} · {item.skill}
+                    </Typography>
+                    <Chip label={item.priority} size="small" sx={{ height: 21, fontSize: 10.5 }} />
+                  </Stack>
+                  <Typography sx={{ fontSize: 12.5, color: tokens.textMuted, lineHeight: 1.6, mb: 1 }}>
+                    {item.whyItMatters}
+                  </Typography>
+                  <Stack spacing={0.5} sx={{ mb: 1 }}>
+                    {item.beginnerSteps.map((step, index) => (
+                      <Typography key={`${index}-${step}`} sx={{ fontSize: 12.5, color: "#3E4C69", lineHeight: 1.55 }}>
+                        {index + 1}. {step}
+                      </Typography>
+                    ))}
+                  </Stack>
+                  <Typography sx={{ fontSize: 12, color: tokens.textMuted, lineHeight: 1.6, mb: item.resource ? 0.75 : 0 }}>
+                    Practice: {item.practiceActivity}
+                  </Typography>
+                  {item.resource && (
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={0.25} alignItems={{ xs: "flex-start", sm: "center" }}>
+                      <Typography sx={{ fontSize: 11.5, color: tokens.textMuted }}>
+                        {item.resource.title} · {item.resource.type} · {item.resource.duration}
+                      </Typography>
+                      {item.resource.url && (
+                        <Button
+                          component="a"
+                          href={item.resource.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          size="small"
+                          sx={{ fontSize: 11.5, minWidth: 0, py: 0.25 }}
+                        >
+                          Open resource
+                        </Button>
+                      )}
+                    </Stack>
+                  )}
+                </Box>
+              ))}
+            </Stack>
+          ) : (
+            <Typography sx={{ fontSize: 12.5, color: tokens.textMuted }}>
+              No missing role skills were found in the latest resume analysis. Your existing roadmap remains available below.
+            </Typography>
+          )}
+        </DashboardCard>
+      )}
 
       {/* Progress overview */}
       <Box

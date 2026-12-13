@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Autocomplete,
@@ -43,6 +43,7 @@ import SkillCard from "../components/SkillCard";
 import EmptyState from "../components/EmptyState";
 import LoadingSpinner from "../components/LoadingSpinner";
 import { useCareer } from "../context/CareerContext";
+import { getSkillGap } from "../services/careerService";
 import { skillGuides } from "../services/mockData";
 import { hasSkill, matchPercentage, missingSkills } from "../utils/matching";
 import { tokens } from "../theme";
@@ -53,11 +54,34 @@ export default function SkillGap() {
   const [roleId, setRoleId] = useState("full-stack");
   const [newSkill, setNewSkill] = useState(null);
   const [formError, setFormError] = useState("");
+  const [gapInsights, setGapInsights] = useState(null);
+  const [gapAnalysisSource, setGapAnalysisSource] = useState("rules");
 
   const role = roles.find((item) => item.id === roleId) ?? roles[0];
   const requiredSkillList = role?.requiredSkills ?? [];
   const match = matchPercentage(role, skills);
   const missing = missingSkills(role, skills);
+
+  useEffect(() => {
+    let cancelled = false;
+    setGapInsights(null);
+    setGapAnalysisSource("rules");
+    if (loading || !role?.id) return () => { cancelled = true; };
+
+    getSkillGap(role.id, skills)
+      .then((result) => {
+        if (cancelled) return;
+        setGapInsights(result.gapInsights || null);
+        setGapAnalysisSource(result.gapAnalysisSource || "rules");
+      })
+      .catch(() => {
+        if (!cancelled) setGapAnalysisSource("rules");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, role?.id, skills]);
 
   const comparisonData = useMemo(
     () =>
@@ -81,13 +105,14 @@ export default function SkillGap() {
         .map((item) => ({
           ...item,
           priority: item.weight >= 85 ? "Critical" : item.weight >= 72 ? "Important" : "Helpful",
+          insight: gapInsights?.missing?.find((entry) => entry.skill.toLowerCase() === item.name.toLowerCase()),
           guide: skillGuides[item.name] ?? {
             duration: "Self-paced",
             resource: "Official documentation and a small project",
             why: "This skill appears in the role's core requirements.",
           },
         })),
-    [role, missing, requiredSkillList]
+    [role, missing, requiredSkillList, gapInsights]
   );
 
   if (loading) {
@@ -400,6 +425,21 @@ export default function SkillGap() {
               );
             })}
           </Stack>
+          {gapInsights?.matched?.length > 0 && (
+            <>
+              <Divider sx={{ my: 1.5 }} />
+              <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: tokens.textMuted, mb: 0.75 }}>
+                How your matched skills help
+              </Typography>
+              <Stack spacing={0.75}>
+                {gapInsights.matched.map((item) => (
+                  <Typography key={item.skill} sx={{ fontSize: 11.5, color: tokens.textMuted, lineHeight: 1.55 }}>
+                    <strong style={{ color: "#3E4C69", fontWeight: 600 }}>{item.skill}:</strong> {item.explanation}
+                  </Typography>
+                ))}
+              </Stack>
+            </>
+          )}
         </DashboardCard>
 
         <DashboardCard title="Missing skills" subtitle="Add these to close the gap" icon={<Target size={17} />}>
@@ -472,7 +512,19 @@ export default function SkillGap() {
         title="Recommended skills to learn"
         subtitle="Prioritised by how strongly this role weights them"
         icon={<BookOpen size={17} />}
+        action={(
+          <Chip
+            size="small"
+            label={gapAnalysisSource === "ai" ? "AI-assisted" : "Rule-based"}
+            sx={{ height: 22, fontSize: 10.5, bgcolor: "#F2F5FC", color: "#55617D" }}
+          />
+        )}
       >
+        {gapInsights?.summary && (
+          <Typography sx={{ fontSize: 12.5, color: tokens.textMuted, lineHeight: 1.6, mb: 1.5 }}>
+            {gapInsights.summary}
+          </Typography>
+        )}
         {focusSkills.length === 0 ? (
           <EmptyState
             compact
@@ -519,8 +571,13 @@ export default function SkillGap() {
                   </Stack>
                 </Stack>
                 <Typography sx={{ fontSize: 12.5, color: tokens.textMuted, lineHeight: 1.65, pl: 3.5, mb: 0.5 }}>
-                  {item.guide.why}
+                  {item.insight?.whyItMatters || item.guide.why}
                 </Typography>
+                {item.insight?.readinessBenefit && (
+                  <Typography sx={{ fontSize: 12, color: tokens.textMuted, lineHeight: 1.6, pl: 3.5, mb: 0.75 }}>
+                    {item.insight.readinessBenefit}
+                  </Typography>
+                )}
                 <Typography sx={{ fontSize: 12, color: "#55617D", pl: 3.5 }}>
                   <strong style={{ fontWeight: 600 }}>Start with:</strong> {item.guide.resource}
                 </Typography>
