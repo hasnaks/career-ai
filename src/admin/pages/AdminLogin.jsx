@@ -171,7 +171,7 @@ export default function AdminLogin() {
         </Stack>
 
         <Typography sx={{ position: "relative", fontSize: 11.5, color: "#71809F", mt: 5 }}>
-          Demo build. No real student records are shown.
+Administration console for the CareerAI database.
         </Typography>
       </Box>
 

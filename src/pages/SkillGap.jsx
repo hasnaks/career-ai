@@ -41,25 +41,27 @@ import DashboardCard from "../components/DashboardCard";
 import ScoreRing from "../components/ScoreRing";
 import SkillCard from "../components/SkillCard";
 import EmptyState from "../components/EmptyState";
+import LoadingSpinner from "../components/LoadingSpinner";
 import { useCareer } from "../context/CareerContext";
-import { jobRoles, skillCatalog, skillGuides } from "../services/mockData";
+import { skillGuides } from "../services/mockData";
 import { hasSkill, matchPercentage, missingSkills } from "../utils/matching";
 import { tokens } from "../theme";
 
 export default function SkillGap() {
   const navigate = useNavigate();
-  const { skills, analysis, addSkill, removeSkill } = useCareer();
+  const { skills, analysis, roles, catalog, loading, addSkill, removeSkill } = useCareer();
   const [roleId, setRoleId] = useState("full-stack");
   const [newSkill, setNewSkill] = useState(null);
   const [formError, setFormError] = useState("");
 
-  const role = jobRoles.find((item) => item.id === roleId) ?? jobRoles[0];
+  const role = roles.find((item) => item.id === roleId) ?? roles[0];
+  const requiredSkillList = role?.requiredSkills ?? [];
   const match = matchPercentage(role, skills);
   const missing = missingSkills(role, skills);
 
   const comparisonData = useMemo(
     () =>
-      role.requiredSkills.map((item) => {
+      requiredSkillList.map((item) => {
         const owned = skills.find((skill) => skill.name.toLowerCase() === item.name.toLowerCase());
         return {
           name: item.name,
@@ -67,12 +69,12 @@ export default function SkillGap() {
           Target: item.weight,
         };
       }),
-    [role, skills]
+    [role, skills, requiredSkillList]
   );
 
   const focusSkills = useMemo(
     () =>
-      [...role.requiredSkills]
+      [...requiredSkillList]
         .filter((item) => missing.includes(item.name))
         .sort((a, b) => b.weight - a.weight)
         .slice(0, 5)
@@ -85,10 +87,24 @@ export default function SkillGap() {
             why: "This skill appears in the role's core requirements.",
           },
         })),
-    [role, missing]
+    [role, missing, requiredSkillList]
   );
 
-  const availableSkills = skillCatalog.filter(
+  if (loading) {
+    return <LoadingSpinner label="Loading career roles…" py={10} />;
+  }
+
+  if (!role) {
+    return (
+      <EmptyState
+        icon={<Target size={22} />}
+        title="No career roles available"
+        description="An administrator must publish a role before a skill gap can be calculated."
+      />
+    );
+  }
+
+  const availableSkills = catalog.filter(
     (name) => !skills.some((skill) => skill.name.toLowerCase() === name.toLowerCase())
   );
 
@@ -103,7 +119,7 @@ export default function SkillGap() {
   };
 
   const resetSkills = () => {
-    analysis.skills.forEach((skill) => {
+    (analysis?.skills ?? []).forEach((skill) => {
       if (!skills.some((owned) => owned.name.toLowerCase() === skill.name.toLowerCase())) {
         addSkill(skill.name);
       }
@@ -147,7 +163,7 @@ export default function SkillGap() {
             value={roleId}
             onChange={(event) => setRoleId(event.target.value)}
           >
-            {jobRoles.map((item) => (
+            {roles.map((item) => (
               <MenuItem key={item.id} value={item.id}>
                 {item.title}
               </MenuItem>

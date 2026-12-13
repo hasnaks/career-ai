@@ -142,7 +142,7 @@ export default function AdminTable({
       {!onPageChange && !loading && rows.length > 0 && (
         <Box sx={{ px: 2, py: 1.25, borderTop: `1px solid ${tokens.border}`, bgcolor: "#FAFBFE" }}>
           <Typography sx={{ fontSize: 11.5, color: tokens.textMuted }}>
-            Showing {rows.length} of {count} records · sample data
+            Showing {rows.length} of {count} records
           </Typography>
         </Box>
       )}

@@ -24,7 +24,7 @@ import AdminTable from "../components/AdminTable";
 import StatCard from "../components/StatCard";
 import useAdminData from "../hooks/useAdminData";
 import useAdminToast from "../components/AdminToast";
-import { getStudents } from "../services/adminService";
+import { getStudents, updateStudentStatus } from "../services/adminService";
 import { formatDate } from "../../utils/matching";
 
 const STATUS_STYLES = {
@@ -96,14 +96,19 @@ export default function StudentManagement() {
     [students]
   );
 
-  const toggleStatus = (student) => {
+  const toggleStatus = async (student) => {
     const next = student.status === "active" ? "inactive" : "active";
-    setOverrides((current) => ({ ...current, [student.id]: next }));
-    setSelected((current) => (current?.id === student.id ? { ...current, status: next } : current));
-    notify(
-      `${student.name} is now ${next === "active" ? "active" : "deactivated"} · demo action`,
-      next === "active" ? "success" : "info"
-    );
+    try {
+      await updateStudentStatus(student.id, next);
+      setOverrides((current) => ({ ...current, [student.id]: next }));
+      setSelected((current) => (current?.id === student.id ? { ...current, status: next } : current));
+      notify(
+        `${student.name} is now ${next === "active" ? "active" : "deactivated"}`,
+        next === "active" ? "success" : "info"
+      );
+    } catch (error) {
+      notify(error.message || "Could not update the account", "error");
+    }
   };
 
   const columns = [
@@ -201,7 +206,7 @@ export default function StudentManagement() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Student management"
-        subtitle="Search, filter and review registered students. Status changes here are a UI demonstration and do not modify real accounts."
+        subtitle="Search, filter and review registered students. Status changes update the real account."
       />
 
       <Box
@@ -347,8 +352,7 @@ export default function StudentManagement() {
 
               <Divider sx={{ mb: 2 }} />
               <Typography sx={{ fontSize: 12, color: tokens.textMuted, lineHeight: 1.65 }}>
-                Account changes are local to this demo session. The Express API must enforce
-                authorization before any real account update.
+This change updates the real account. A student with an inactive account cannot sign in.
               </Typography>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2.5 }}>

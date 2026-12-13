@@ -1,7 +1,7 @@
 import { Box, Chip, Stack, Typography } from "@mui/material";
 import { tokens } from "../../theme";
 
-export default function AdminPageHeader({ title, subtitle, note = "Sample data", actions }) {
+export default function AdminPageHeader({ title, subtitle, note = "Live data", actions }) {
   return (
     <Stack
       direction={{ xs: "column", sm: "row" }}
