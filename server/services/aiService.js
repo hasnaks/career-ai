@@ -31,50 +31,76 @@ function aiStatus() {
   };
 }
 
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const AI_MAX_ATTEMPTS = 2;
+const AI_RETRY_DELAY_MS = 1200;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * POST one chat completion and parse the JSON answer.
+ * Transient provider errors (rate limit, overload) are retried once.
+ */
 async function requestJson(systemPrompt, userPrompt) {
   const baseUrl = (process.env.AI_API_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS) || 20000);
+  const body = JSON.stringify({
+    model: process.env.AI_MODEL || "gpt-4o-mini",
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  });
 
-  try {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.AI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: process.env.AI_MODEL || "gpt-4o-mini",
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-      signal: controller.signal,
-    });
+  let lastError = "AI request failed.";
 
-    if (!response.ok) {
-      const body = await response.text();
-      return { ok: false, error: `AI provider returned ${response.status}: ${body.slice(0, 200)}` };
-    }
-
-    const payload = await response.json();
-    const content = payload?.choices?.[0]?.message?.content;
-    if (!content) return { ok: false, error: "AI provider returned an empty response." };
+  for (let attempt = 1; attempt <= AI_MAX_ATTEMPTS; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS) || 20000);
 
     try {
-      return { ok: true, data: JSON.parse(content) };
-    } catch {
-      return { ok: false, error: "AI response was not valid JSON." };
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.AI_API_KEY}`,
+        },
+        body,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        lastError = `AI provider returned ${response.status}: ${text.slice(0, 200)}`;
+        console.warn(`[ai] provider returned ${response.status} (attempt ${attempt})`);
+        if (RETRYABLE_STATUS.has(response.status) && attempt < AI_MAX_ATTEMPTS) {
+          await sleep(AI_RETRY_DELAY_MS);
+          continue;
+        }
+        return { ok: false, error: lastError };
+      }
+
+      const payload = await response.json();
+      const content = payload?.choices?.[0]?.message?.content;
+      if (!content) return { ok: false, error: "AI provider returned an empty response." };
+
+      try {
+        return { ok: true, data: JSON.parse(content) };
+      } catch {
+        return { ok: false, error: "AI response was not valid JSON." };
+      }
+    } catch (error) {
+      lastError = error.name === "AbortError" ? "AI request timed out." : error.message;
+      return { ok: false, error: lastError };
+    } finally {
+      clearTimeout(timeout);
     }
-  } catch (error) {
-    const reason = error.name === "AbortError" ? "AI request timed out." : error.message;
-    return { ok: false, error: reason };
-  } finally {
-    clearTimeout(timeout);
   }
+
+  return { ok: false, error: lastError };
 }
 
 function isRecord(value) {
@@ -276,7 +302,16 @@ async function analyzeResume(text, fallback, roleTitle) {
 
   const validated = validateAnalysis(response.data, fallback, text);
   if (!validated) {
-    return { ok: false, error: "AI output failed validation.", notice: "AI output was not valid. Rule-based analysis was used instead." };
+    console.warn("[ai] resume analysis output failed validation, retrying once");
+    const retry = await requestJson(
+      ANALYSIS_SYSTEM_PROMPT,
+      `${prompt}\n\nYour previous answer was rejected. Return exactly the documented JSON object. Use only skill names from the catalog above. Copy every evidence string word for word from the resume text.`
+    );
+    const retried = retry.ok ? validateAnalysis(retry.data, fallback, text) : null;
+    if (!retried) {
+      return { ok: false, error: "AI output failed validation.", notice: "AI output was not valid. Rule-based analysis was used instead." };
+    }
+    return { ok: true, data: retried, notice: "AI-assisted analysis. Review the result before relying on it." };
   }
   return { ok: true, data: validated, notice: "AI-assisted analysis. Review the result before relying on it." };
 }
@@ -329,23 +364,29 @@ function hasUnsupportedSkillMention(text, recommendation, skills) {
     const key = skill.name.toLowerCase();
     const supported = candidateSkills.has(key) || requiredSkills.has(key) ||
       [skill.name, ...skill.aliases].some((term) => containsSkillTerm(roleData, term));
-    return !supported && [skill.name, ...skill.aliases].some((term) => containsSkillTerm(text, term));
+    const unsupported = !supported && [skill.name, ...skill.aliases].some((term) => containsSkillTerm(text, term));
+    if (unsupported) console.warn("[ai] unsupported skill mentioned:", skill.name);
+    return unsupported;
   });
 }
 
 function validateCareerRecommendations(ai, rankedRoles, skills) {
-  if (!isRecord(ai) || Object.keys(ai).length !== 1 || !Array.isArray(ai.recommendations)) return null;
-  if (ai.recommendations.length !== rankedRoles.length) return null;
+  const fail = (reason) => {
+    console.warn("[ai] career validation failed:", reason);
+    return null;
+  };
+  if (!isRecord(ai) || Object.keys(ai).length !== 1 || !Array.isArray(ai.recommendations)) return fail(`top-level keys ${isRecord(ai) ? Object.keys(ai).join(",") : "not an object"}`);
+  if (ai.recommendations.length !== rankedRoles.length) return fail(`count ${ai.recommendations.length} vs ${rankedRoles.length}`);
 
   const roleById = new Map(rankedRoles.map((role) => [role.id, role]));
   const insightById = new Map();
   const expectedKeys = ["nextSteps", "roleId", "suitability", "why"];
 
   for (const item of ai.recommendations) {
-    if (!isRecord(item) || Object.keys(item).sort().join("|") !== expectedKeys.join("|")) return null;
-    if (typeof item.roleId !== "string" || !roleById.has(item.roleId) || insightById.has(item.roleId)) return null;
-    if (typeof item.why !== "string" || !item.why.trim() || item.why.length > 500) return null;
-    if (typeof item.suitability !== "string" || !item.suitability.trim() || item.suitability.length > 500) return null;
+    if (!isRecord(item) || Object.keys(item).sort().join("|") !== expectedKeys.join("|")) return fail(`item keys ${isRecord(item) ? Object.keys(item).join(",") : "not an object"}`);
+    if (typeof item.roleId !== "string" || !roleById.has(item.roleId) || insightById.has(item.roleId)) return fail(`roleId ${item.roleId}`);
+    if (typeof item.why !== "string" || !item.why.trim() || item.why.length > 500) return fail(`why for ${item.roleId}`);
+    if (typeof item.suitability !== "string" || !item.suitability.trim() || item.suitability.length > 500) return fail(`suitability for ${item.roleId}`);
     if (
       !Array.isArray(item.nextSteps) ||
       item.nextSteps.length === 0 ||
@@ -353,11 +394,11 @@ function validateCareerRecommendations(ai, rankedRoles, skills) {
       item.nextSteps.some((action) => !CAREER_NEXT_STEP_ACTIONS.has(action)) ||
       new Set(item.nextSteps).size !== item.nextSteps.length
     ) {
-      return null;
+      return fail(`nextSteps for ${item.roleId}`);
     }
 
     const role = roleById.get(item.roleId);
-    if (hasUnsupportedSkillMention(`${item.why} ${item.suitability}`, role, skills)) return null;
+    if (hasUnsupportedSkillMention(`${item.why} ${item.suitability}`, role, skills)) return fail(`unsupported skill mention for ${item.roleId}`);
     insightById.set(item.roleId, {
       why: item.why.trim(),
       suitability: item.suitability.trim(),
@@ -365,7 +406,7 @@ function validateCareerRecommendations(ai, rankedRoles, skills) {
     });
   }
 
-  if (insightById.size !== roleById.size) return null;
+  if (insightById.size !== roleById.size) return fail("duplicate or missing roles");
   return rankedRoles.map((role) => ({ roleId: role.id, ...insightById.get(role.id) }));
 }
 
@@ -447,7 +488,15 @@ async function recommendCareers({ resumeProfile, skills, rankedRoles }) {
     return { ok: false, error: response.error, notice: "AI recommendations failed. Rule-based matching was used instead." };
   }
 
-  const recommendations = validateCareerRecommendations(response.data, rankedRoles, input.skills);
+  let recommendations = validateCareerRecommendations(response.data, rankedRoles, input.skills);
+  if (!recommendations) {
+    console.warn("[ai] career recommendation output failed validation, retrying once");
+    const retry = await requestJson(
+      CAREER_SYSTEM_PROMPT,
+      `${JSON.stringify(input)}\n\nYour previous answer was rejected. Return exactly one object with a recommendations array. Each entry must have only roleId, why, suitability and nextSteps. Use 1 to 3 nextSteps values from the allowed list. Keep why and suitability under 500 characters.`
+    );
+    recommendations = retry.ok ? validateCareerRecommendations(retry.data, rankedRoles, input.skills) : null;
+  }
   if (!recommendations) {
     return {
       ok: false,
@@ -463,7 +512,7 @@ async function recommendCareers({ resumeProfile, skills, rankedRoles }) {
   };
 }
 
-const SKILL_GAP_SYSTEM_PROMPT = `You explain a student's skill gap for one selected role. Use only the supplied resume-analysis summary, skill list, selected role, and server-calculated gap. The server is authoritative: do not add, remove, rename, or reorder matched or missing skills; do not change the match score, weights, or priorities. Explain why each supplied missing skill matters and how learning it supports readiness for this role. Never introduce other skill names, courses, links, or qualifications. Return exactly one JSON object with only these fields: {"summary":string,"matched":[{"skill":string,"explanation":string}],"missing":[{"skill":string,"whyItMatters":string,"readinessBenefit":string}]}. Include every supplied matched and missing skill exactly once and in the supplied order. Keep the language practical and beginner-friendly.`;
+const SKILL_GAP_SYSTEM_PROMPT = `You explain a student's skill gap for one selected role. Use only the supplied resume-analysis summary, skill list, selected role, and server-calculated gap. The server is authoritative: do not add, remove, rename, or reorder matched or missing skills; do not change the match score, weights, or priorities. Explain why each supplied missing skill matters and how learning it supports readiness for this role. Never introduce other skill names, courses, links, or qualifications. Return exactly one JSON object with only these fields: {"summary":string,"matched":[{"skill":string,"explanation":string}],"missing":[{"skill":string,"whyItMatters":string,"readinessBenefit":string}]}. Include every supplied matched and missing skill exactly once and in the supplied order. Do not write any term from doNotMention in your explanations, even as a general topic. Keep the language practical and beginner-friendly.`;
 
 function exactKeys(value, expected) {
   return isRecord(value) && Object.keys(value).sort().join("|") === [...expected].sort().join("|");
@@ -478,13 +527,17 @@ function hasNoUnverifiedUrl(value) {
 }
 
 function validateSkillGapResponse(ai, gap, skills) {
-  if (!exactKeys(ai, ["summary", "matched", "missing"])) return null;
-  if (!isBoundedText(ai.summary, 700) || !hasNoUnverifiedUrl(ai.summary)) return null;
+  const fail = (reason) => {
+    console.warn("[ai] skill-gap validation failed:", reason);
+    return null;
+  };
+  if (!exactKeys(ai, ["summary", "matched", "missing"])) return fail("top-level keys");
+  if (!isBoundedText(ai.summary, 700) || !hasNoUnverifiedUrl(ai.summary)) return fail("summary text");
 
   const expectedMatched = gap.matchedSkills || [];
   const expectedMissing = (gap.missingDetails || []).map((item) => item.name);
-  if (!Array.isArray(ai.matched) || ai.matched.length !== expectedMatched.length) return null;
-  if (!Array.isArray(ai.missing) || ai.missing.length !== expectedMissing.length) return null;
+  if (!Array.isArray(ai.matched) || ai.matched.length !== expectedMatched.length) return fail(`matched count ${ai.matched?.length} vs ${expectedMatched.length}`);
+  if (!Array.isArray(ai.missing) || ai.missing.length !== expectedMissing.length) return fail(`missing count ${ai.missing?.length} vs ${expectedMissing.length}`);
 
   const matched = [];
   for (let index = 0; index < ai.matched.length; index += 1) {
@@ -495,7 +548,7 @@ function validateSkillGapResponse(ai, gap, skills) {
       !isBoundedText(item.explanation, 500) ||
       !hasNoUnverifiedUrl(item.explanation)
     ) {
-      return null;
+      return fail(`matched item ${index}`);
     }
     matched.push({ skill: item.skill, explanation: item.explanation.trim() });
   }
@@ -511,7 +564,7 @@ function validateSkillGapResponse(ai, gap, skills) {
       !hasNoUnverifiedUrl(item.whyItMatters) ||
       !hasNoUnverifiedUrl(item.readinessBenefit)
     ) {
-      return null;
+      return fail(`missing item ${index} (${item.skill} vs ${expectedMissing[index]}, keys ${Object.keys(item).join("+")}, len ${item.whyItMatters?.length}/${item.readinessBenefit?.length})`);
     }
     missing.push({
       skill: item.skill,
@@ -524,7 +577,7 @@ function validateSkillGapResponse(ai, gap, skills) {
 
   const role = gap.role || {};
   const explanations = [ai.summary, ...matched.map((item) => item.explanation), ...missing.flatMap((item) => [item.whyItMatters, item.readinessBenefit])];
-  if (explanations.some((text) => hasUnsupportedSkillMention(text, role, skills))) return null;
+  if (explanations.some((text) => hasUnsupportedSkillMention(text, role, skills))) return fail("unsupported skill mention");
 
   return { summary: ai.summary.trim(), matched, missing };
 }
@@ -553,6 +606,12 @@ async function explainSkillGap({ resumeProfile, skills, gap }) {
     match: gap.match,
     matchedSkills: gap.matchedSkills,
     missingSkills: gap.missingDetails.map(({ name, weight, priority }) => ({ name, weight, priority })),
+    // Skill names outside the supplied lists must not appear in the explanation text.
+    doNotMention: SKILL_CATALOG.map((skill) => skill.name).filter((name) => {
+      const key = name.toLowerCase();
+      return !gap.matchedSkills.some((item) => item.toLowerCase() === key) &&
+        !gap.missingDetails.some((item) => item.name.toLowerCase() === key);
+    }),
   };
 
   const response = await requestJson(SKILL_GAP_SYSTEM_PROMPT, JSON.stringify(input));
@@ -560,7 +619,15 @@ async function explainSkillGap({ resumeProfile, skills, gap }) {
     return { ok: false, error: response.error, notice: "AI skill-gap explanations failed. Rule-based results were used instead." };
   }
 
-  const data = validateSkillGapResponse(response.data, gap, input.skills);
+  let data = validateSkillGapResponse(response.data, gap, input.skills);
+  if (!data) {
+    console.warn("[ai] skill-gap output failed validation, retrying once");
+    const retry = await requestJson(
+      SKILL_GAP_SYSTEM_PROMPT,
+      `${JSON.stringify(input)}\n\nYour previous answer was rejected. Return exactly one object with summary, matched and missing. Copy the supplied skill names in the supplied order. Do not write any term from doNotMention. Keep every explanation to the supplied skills only.`
+    );
+    data = retry.ok ? validateSkillGapResponse(retry.data, gap, input.skills) : null;
+  }
   if (!data) {
     return {
       ok: false,
@@ -679,6 +746,7 @@ async function recommendLearning({ resumeProfile, skills, role, missingDetails, 
     resources: safeResources,
   });
   if (!data) {
+    console.warn("[ai] learning recommendation output failed validation");
     return {
       ok: false,
       error: "AI learning recommendation output failed validation.",

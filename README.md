@@ -262,13 +262,14 @@ The OpenAI account needs credits. A key without credits answers `429 insufficien
 Google Gemini (free tier, OpenAI-compatible endpoint):
 
 1. Create a key at https://aistudio.google.com/apikey.
-2. Set these values in `server/.env` and restart the API.
+2. Set these values in `server/.env` and restart the API. `gemini-2.5-flash` is deprecated
+   since 1 December 2026, so use `gemini-3.5-flash-lite` instead.
 
 ```
 AI_ENABLED=true
 AI_API_KEY=your-gemini-key
 AI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-AI_MODEL=gemini-2.5-flash
+AI_MODEL=gemini-3.5-flash-lite
 AI_TIMEOUT_MS=20000
 ```
 
