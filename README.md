@@ -222,7 +222,9 @@ For MongoDB Atlas, set `MONGODB_URI` in `server/.env` and leave the local server
 
 The URI contains the database password. Keep it on the server only. Do not put it in the
 frontend and do not send it in chat. To run the tests against Atlas, pass a separate test database:
-`TEST_MONGODB_URI="<uri>/careerai_test" npm test` (the test drops that database).
+`TEST_MONGODB_URI="<uri>/careerai_test" npm test` (the test empties that database). An Atlas
+user with the read-and-write role can empty collections, but Atlas does not allow it to drop a
+database.
 
 ### Environment variables (`server/.env`)
 

@@ -42,9 +42,18 @@ async function apiRequest(path, { method = "GET", token, body, form, origin } = 
   return { status: response.status, body: payload, headers: response.headers };
 }
 
+// Delete the documents instead of dropping the database. Atlas database users
+// have the readWrite role, which can drop collections but not the database.
+async function clearTestDatabase() {
+  const collections = await mongoose.connection.db.collections();
+  for (const collection of collections) {
+    await collection.deleteMany({});
+  }
+}
+
 test.before(async () => {
   await connectDB({ uri: TEST_URI, timeoutMs: 10000 });
-  await mongoose.connection.dropDatabase();
+  await clearTestDatabase();
 
   for (const category of CATEGORIES) await Category.create(category);
   for (const role of ROLES) {
@@ -80,7 +89,7 @@ test.before(async () => {
 
 test.after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
-  await mongoose.connection.dropDatabase();
+  await clearTestDatabase();
   await disconnectDB();
 });
 
