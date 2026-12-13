@@ -77,13 +77,31 @@ Run against a separate QA database through the API:
 
 ## 6. AI features
 
-AI is turned off in this build (`AI_ENABLED=false`), so all four features use the rules engine and
-label the result as rules-based in `analysisSource` and `analysisNotice`. The 25 AI service tests
-pass, including: valid structured output accepted, unknown roles or skills rejected, invalid JSON
-falls back, provider error falls back, timeout falls back, missing key does not call the provider,
-and career scores are not changed by AI text.
+Both modes were tested.
 
-Live AI calls were not tested, because no provider key is configured.
+Rules mode: with `AI_ENABLED=false` all four features use the rules engine and label the result as
+rules-based in `analysisSource` and `analysisNotice`.
+
+AI mode (added 13 December 2026): Google Gemini free tier, `gemini-3.5-flash-lite`, through the
+OpenAI-compatible endpoint at `https://generativelanguage.googleapis.com/v1beta/openai`. With a live
+key, all four features returned `ai` labels on the QA database:
+`analysisSource: ai`, `gapAnalysisSource: ai`, `recommendationSource: ai`,
+`learningRecommendationsSource: ai`. Analysis took 2.4 to 6.0 s; the other three took 1 to 4 s.
+
+The free tier sometimes answers 503 (busy) or 429 (per-minute limit). In those runs one feature fell
+back to rules for that request, with the `rules` label and the notice shown in the UI. This is the
+intended behaviour, not a failure.
+
+Failure path: with `AI_ENABLED=true` and a dead `AI_API_BASE_URL` (`http://127.0.0.1:9/v1`), all four
+features returned the rule-based result and the notice "AI analysis failed. Rule-based analysis was
+used instead."
+
+AI service tests: 22 / 22 pass, including valid structured output accepted, unknown roles or skills
+rejected, invalid JSON falls back, provider error falls back, timeout falls back, missing key does
+not call the provider, and career scores are not changed by AI text.
+
+Reliability work in commit `b1ed984`: one retry for 429/5xx and for answers that fail the safety
+checks, and a skill-gap hint that lists skill names the model must not mention.
 
 ## 7. Frontend and backend integration
 
@@ -106,8 +124,9 @@ This works on local MongoDB and on Atlas. Commit `2bf6d66`, README updated.
 
 ## 9. Remaining issues and limits
 
-1. AI is off until `AI_ENABLED=true` and a provider key is set. Results say clearly that they are
-   rule-based.
+1. AI depends on the provider tier. On the Gemini free tier, busy periods (503) and per-minute
+   limits (429) make a request fall back to rules; the label and notice stay correct. A paid tier
+   removes most of these errors.
 2. Uploaded PDFs are saved on the server disk (`server/uploads`), not in Atlas. A hosted deployment
    needs object storage or a persistent volume.
 3. No refresh tokens, no password reset by email, and no login rate limit.

@@ -454,9 +454,9 @@ The frontend now uses the real API by default:
 
 ## Known gaps
 
-- AI is off by default. A live OpenAI key was tested: the account had no credits, so every call
-  fell back to rules and the labels stayed correct. The AI success path still needs a funded key or
-  a free Gemini key to be checked end to end.
+- AI is off by default. The AI success path was checked with a free Gemini key on 13 December 2026:
+  all four features returned `ai` labels. On the free tier, busy periods (503) and per-minute limits
+  (429) still fall back to rules with the correct label and notice; a paid tier removes most of them.
 - "Average session" is not tracked, so the admin overview shows `—` for it instead of a made-up number.
 - Roadmap content is generated from curated topic and resource samples, not a live course catalogue.
 - No refresh tokens, password reset email or rate limiting yet.
