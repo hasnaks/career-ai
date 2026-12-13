@@ -1,21 +1,113 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   analysisResult,
+  jobRoles,
   learningRoadmap,
   recentAnalyses,
   userProfile,
 } from "../services/mockData";
+import {
+  USE_MOCK,
+  getAnalysis,
+  getAnalysisHistory,
+  getRoadmap,
+  getSkillCatalog,
+  getSkillRoles,
+  resetRoadmapProgress,
+  saveRoadmapProgress,
+} from "../services/careerService";
+import { useStudentAuth } from "./StudentAuthContext";
 
 const CareerContext = createContext(null);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+const EMPTY_ROADMAP = {
+  id: null,
+  roleId: "full-stack",
+  role: "",
+  totalWeeks: 0,
+  summary: "",
+  phases: [],
+};
+
+function profileFromSession(student) {
+  const name = student?.name || "Student";
+  return {
+    name,
+    firstName: student?.firstName || name.split(" ")[0],
+    email: student?.email || "",
+    role: student?.course || "Student",
+    university: student?.university || "",
+    graduationYear: student?.graduationYear || "",
+    location: student?.location || "",
+    initials:
+      student?.initials ||
+      name
+        .split(" ")
+        .filter(Boolean)
+        .map((part) => part[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase(),
+    readiness: 0,
+  };
+}
+
 export function CareerProvider({ children }) {
-  const [profile] = useState(userProfile);
-  const [analysis, setAnalysis] = useState(() => clone(analysisResult));
-  const [skills, setSkills] = useState(() => clone(analysisResult.skills));
-  const [roadmap, setRoadmap] = useState(() => clone(learningRoadmap));
-  const [activity, setActivity] = useState(() => clone(recentAnalyses));
+  const { student, isAuthenticated } = useStudentAuth();
+
+  const [analysis, setAnalysis] = useState(() => (USE_MOCK ? clone(analysisResult) : null));
+  const [skills, setSkills] = useState(() => (USE_MOCK ? clone(analysisResult.skills) : []));
+  const [roles, setRoles] = useState(() => (USE_MOCK ? clone(jobRoles) : []));
+  const [catalog, setCatalog] = useState([]);
+  const [roadmap, setRoadmap] = useState(() => (USE_MOCK ? clone(learningRoadmap) : EMPTY_ROADMAP));
+  const [activity, setActivity] = useState(() => (USE_MOCK ? clone(recentAnalyses) : []));
+  const [loading, setLoading] = useState(!USE_MOCK);
+  const [error, setError] = useState("");
+
+  const profile = useMemo(() => {
+    if (USE_MOCK) return userProfile;
+    return profileFromSession(student);
+  }, [student]);
+
+  const load = useCallback(async () => {
+    if (USE_MOCK || !isAuthenticated) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [latest, roleList, catalogList, roadmapData, history] = await Promise.all([
+        getAnalysis(),
+        getSkillRoles(),
+        getSkillCatalog(),
+        getRoadmap("full-stack"),
+        getAnalysisHistory(),
+      ]);
+
+      setAnalysis(latest);
+      setSkills(latest?.skills ?? []);
+      setRoles(roleList);
+      setCatalog(catalogList);
+      setRoadmap(roadmapData || EMPTY_ROADMAP);
+      setActivity(history);
+
+      if (latest?.targetRole) {
+        const match = roleList.find((role) => role.title === latest.targetRole);
+        if (match && match.id !== "full-stack") {
+          const targetRoadmap = await getRoadmap(match.id);
+          setRoadmap(targetRoadmap || EMPTY_ROADMAP);
+        }
+      }
+    } catch (loadError) {
+      setError(loadError.message || "Could not load your saved data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const saveAnalysis = useCallback((result) => {
     setAnalysis(result);
@@ -24,15 +116,15 @@ export function CareerProvider({ children }) {
     }
     setActivity((previous) => [
       {
-        id: `an_${Date.now()}`,
+        id: result.id || `an_${Date.now()}`,
         title: result.fileName?.replace(/\.pdf$/i, "") || "Resume analysis",
         fileName: result.fileName,
         type: "Resume analysis",
         score: result.score,
-        date: new Date().toISOString(),
+        date: result.analyzedAt || new Date().toISOString(),
         status: "completed",
       },
-      ...previous,
+      ...previous.filter((item) => item.id !== result.id),
     ].slice(0, 5));
   }, []);
 
@@ -52,25 +144,47 @@ export function CareerProvider({ children }) {
     );
   }, []);
 
-  const toggleTopic = useCallback((phaseId, topicName) => {
-    setRoadmap((previous) => ({
-      ...previous,
-      phases: previous.phases.map((phase) =>
-        phase.id === phaseId
-          ? {
-              ...phase,
-              topics: phase.topics.map((topic) =>
-                topic.name === topicName ? { ...topic, done: !topic.done } : topic
-              ),
-            }
-          : phase
-      ),
-    }));
-  }, []);
+  const toggleTopic = useCallback(
+    (phaseId, topicName) => {
+      const currentTopic = roadmap.phases
+        .find((phase) => phase.id === phaseId)
+        ?.topics.find((topic) => topic.name === topicName);
+      const nextDone = !currentTopic?.done;
+
+      setRoadmap((previous) => ({
+        ...previous,
+        phases: previous.phases.map((phase) => {
+          if (phase.id !== phaseId) return phase;
+          return {
+            ...phase,
+            topics: phase.topics.map((topic) =>
+              topic.name === topicName ? { ...topic, done: nextDone } : topic
+            ),
+          };
+        }),
+      }));
+
+      if (!USE_MOCK && roadmap.roleId) {
+        saveRoadmapProgress(roadmap.roleId, phaseId, topicName, nextDone).catch((saveError) => {
+          setError(saveError.message || "Progress did not save. Try again.");
+          load();
+        });
+      }
+    },
+    [roadmap.roleId, load]
+  );
 
   const resetRoadmap = useCallback(() => {
+    if (!USE_MOCK && roadmap.roleId) {
+      resetRoadmapProgress(roadmap.roleId, roadmap)
+        .then((updated) => {
+          if (updated) setRoadmap(updated);
+        })
+        .catch((resetError) => setError(resetError.message || "Could not reset progress."));
+      return;
+    }
     setRoadmap(clone(learningRoadmap));
-  }, []);
+  }, [roadmap]);
 
   const roadmapProgress = useMemo(() => {
     const topics = roadmap.phases.flatMap((phase) => phase.topics);
@@ -83,9 +197,14 @@ export function CareerProvider({ children }) {
       profile,
       analysis,
       skills,
+      roles,
+      catalog,
       roadmap,
       roadmapProgress,
       activity,
+      loading,
+      error,
+      reload: load,
       saveAnalysis,
       addSkill,
       removeSkill,
@@ -96,9 +215,14 @@ export function CareerProvider({ children }) {
       profile,
       analysis,
       skills,
+      roles,
+      catalog,
       roadmap,
       roadmapProgress,
       activity,
+      loading,
+      error,
+      load,
       saveAnalysis,
       addSkill,
       removeSkill,

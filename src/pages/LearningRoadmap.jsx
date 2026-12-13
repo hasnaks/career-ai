@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import DashboardCard from "../components/DashboardCard";
+import EmptyState from "../components/EmptyState";
+import LoadingSpinner from "../components/LoadingSpinner";
 import { useCareer } from "../context/CareerContext";
 import { tokens } from "../theme";
 
@@ -39,7 +41,26 @@ function phaseStatus(phase) {
 
 export default function LearningRoadmap() {
   const navigate = useNavigate();
-  const { roadmap, roadmapProgress, toggleTopic, resetRoadmap } = useCareer();
+  const { roadmap, roadmapProgress, toggleTopic, resetRoadmap, loading } = useCareer();
+
+  if (loading) {
+    return <LoadingSpinner label="Loading your roadmap…" py={10} />;
+  }
+
+  if (!roadmap.phases.length) {
+    return (
+      <EmptyState
+        icon={<Target size={22} />}
+        title="No roadmap yet"
+        description="Analyze a resume first. Your roadmap is built from the skills you still need."
+        action={
+          <Button variant="contained" onClick={() => navigate("/resume-upload")}>
+            Analyze resume
+          </Button>
+        }
+      />
+    );
+  }
 
   const allTopics = roadmap.phases.flatMap((phase) => phase.topics);
   const completedTopics = allTopics.filter((topic) => topic.done).length;

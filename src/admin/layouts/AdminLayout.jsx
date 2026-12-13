@@ -63,7 +63,7 @@ export default function AdminLayout() {
           sx={{ px: { xs: 2, sm: 3, lg: 4 }, pb: 3, pt: 1, maxWidth: 1440, width: "100%", mx: "auto" }}
         >
           <Typography sx={{ fontSize: 12, color: "#8A97B5" }}>
-            CareerAI Administration · Sample data only. Connect the backend before deployment.
+            CareerAI Administration · Live records from MongoDB. Seed data is for development only.
           </Typography>
         </Box>
       </Box>

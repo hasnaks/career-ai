@@ -106,7 +106,7 @@ function SidebarBody({ collapsed, onNavigate, onCollapse, onClose, mobile = fals
               ADMINISTRATION
             </Typography>
             <Chip
-              label="Demo"
+              label="Live"
               size="small"
               sx={{
                 height: 18,

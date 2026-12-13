@@ -94,8 +94,8 @@ The Express backend lives separately and is expected at `http://localhost:5000/a
 Environment variables (copy `.env.example` to `.env`):
 
 ```
-VITE_API_BASE_URL=http://localhost:5000/api
-VITE_USE_MOCK=true
+VITE_API_BASE_URL=http://127.0.0.1:5000/api
+VITE_USE_MOCK=false
 ```
 
 Prepared calls in `src/services/api.js`:
@@ -108,13 +108,13 @@ Prepared calls in `src/services/api.js`:
 - `POST /admin/auth/login`, `GET /admin/overview`, `/admin/students`, `/admin/resume-analytics`,
   `/admin/career-insights`, `/admin/platform`, `/admin/feedback`, `PUT /admin/settings`
 
-While `VITE_USE_MOCK` is `true` (the default), `src/services/careerService.js` serves the sample
-data in `src/services/mockData.js` with simulated latency. Set it to `false` once the API contract
-is live; UI components consume the service layer and do not call Axios directly.
+The default `.env` now sets `VITE_USE_MOCK=false`, so the app uses the real API. The mock switch is
+still supported: set `VITE_USE_MOCK=true` to run the UI on the sample data in
+`src/services/mockData.js` without a backend. Axios attaches the stored session token to every
+request, using the student token for student routes and the admin token for `/admin` routes.
 
 Expected result shape for analysis (already used by the UI): `score`, `scoreBand`, `summary`,
 `keywordMatch`, `skills[]`, `categoryScores[]`, `strengths[]`, `improvements[]`, `suggestions[]`.
-Adapt `careerService.js` if the backend field names differ — that is the only file that needs to change.
 
 No API keys are stored in the frontend. `.env` files are ignored by git.
 
@@ -157,8 +157,10 @@ admin role and issue its own tokens before deployment. All admin figures are sam
 
 ## Demo data
 
-All scores, roles, roadmaps and history items are sample content, labelled as such in the UI. The
-resume upload validates PDF type/size and simulates processing; no file leaves the browser.
+With `VITE_USE_MOCK=false`, scores, roles, roadmaps and history come from MongoDB. The seed script
+creates sample accounts and records for development. The resume upload sends the PDF to the API,
+which stores it and extracts its text on the server. Set `VITE_USE_MOCK=true` to return to the
+bundled sample data.
 
 ## Notes
 
@@ -183,7 +185,7 @@ in `src/` is unchanged in this phase.
 | AI analysis | Optional and **disabled by default**. Enable it with `AI_ENABLED` and `AI_API_KEY`. On any AI error the rules result is returned and labelled. |
 | Skill gap and role matches | Real data from `careerRoles` and your skill list, using the same weighted formula as the frontend. |
 | Roadmaps and progress | Stored per student in MongoDB. |
-| Admin pages | Real aggregates from MongoDB. A few admin UI actions (student status, feedback status, password) still change local state only — see Phase 3 notes. |
+| Admin pages | Real aggregates from MongoDB. Student status, feedback status and password changes save to the database. |
 
 ## Setup
 
@@ -380,23 +382,16 @@ non-PDF rejection, PDF upload and extraction, analysis shape, ownership, skill g
 recommendations, roadmap progress persistence, admin overview/students/analytics, account
 deactivation, feedback lifecycle, platform CRUD, settings and CSV export.
 
-## Phase 3 integration notes (frontend)
+## Frontend integration (done)
 
-The backend is ready, but the frontend still needs these small changes before mock mode can be
-switched off. No UI rewrite is required.
+The frontend now uses the real API by default:
 
-1. `src/services/api.js`: add a request interceptor that sends `Authorization: Bearer <token>` from
-   the stored session. Today the Axios instance sends no auth header.
-2. Store the `token` returned by both login responses in `careerai:student-session` and
-   `careerai:admin-session`; clear it on logout.
-3. Point student login at `/auth/student/login` (or keep `/auth/login`) and admin login at
-   `/admin/auth/login`.
-4. Replace the direct `mockData` imports in `CareerContext` and `SkillGap.jsx` with the new APIs
-   (`/career/results/latest`, `/skills/catalog`, `/skills/gap`, `/career/roadmap/:roleId`).
-5. Wire the admin actions that are still local-only: student status (`PATCH /admin/students/:id/status`),
-   feedback status (`PATCH /admin/feedback/:id`), settings save (already calls the service) and
-   password change (`POST /admin/settings/password`).
-6. Set `VITE_USE_MOCK=false` and `VITE_API_BASE_URL=http://127.0.0.1:5000/api`.
+1. `src/services/api.js` sends the stored student or admin JWT with each request.
+2. Login responses store the token in `careerai:student-session` and `careerai:admin-session`.
+3. `CareerContext` loads the latest analysis, skills, roles, catalogue, roadmap and history from MongoDB.
+4. `SkillGap.jsx` uses the real role list and skill catalogue.
+5. Student status, feedback status, admin settings and admin password now call the API and save.
+6. Set `VITE_USE_MOCK=true` to return to sample data for UI work.
 
 ## Known gaps
 
@@ -407,4 +402,4 @@ switched off. No UI rewrite is required.
 - No refresh tokens, password reset email or rate limiting yet.
 - Uploaded PDFs are stored on local disk; use object storage before deploying to multiple servers.
 - Admin table search, filtering and pagination are still done in the browser. The API supports
-  server-side search, filtering and pagination but the pages must be updated in Phase 3 to use it.
+  server-side search, filtering and pagination, but the pages do not send those parameters yet.

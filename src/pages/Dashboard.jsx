@@ -32,11 +32,10 @@ import {
 } from "recharts";
 import DashboardCard from "../components/DashboardCard";
 import ScoreRing from "../components/ScoreRing";
+import EmptyState from "../components/EmptyState";
+import LoadingSpinner from "../components/LoadingSpinner";
 import { useCareer } from "../context/CareerContext";
-import { dashboardStats } from "../services/mockData";
-import { rankRoles } from "../utils/matching";
-import { jobRoles } from "../services/mockData";
-import { formatDate } from "../utils/matching";
+import { rankRoles, formatDate } from "../utils/matching";
 import { tokens } from "../theme";
 
 const QUICK_LINKS = [
@@ -106,8 +105,28 @@ function MetricCard({ label, value, suffix, icon: Icon, trend, accent = tokens.p
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { profile, analysis, skills, roadmapProgress, activity } = useCareer();
-  const rankedRoles = rankRoles(jobRoles, skills);
+  const { profile, analysis, skills, roles, roadmapProgress, activity, loading } = useCareer();
+
+  if (loading) {
+    return <LoadingSpinner label="Loading your career profile…" py={10} />;
+  }
+
+  if (!analysis) {
+    return (
+      <EmptyState
+        icon={<FileText size={22} />}
+        title="No resume analysis yet"
+        description="Upload a PDF resume to see your score, skills, role matches and roadmap."
+        action={
+          <Button variant="contained" startIcon={<UploadCloud size={16} />} onClick={() => navigate("/resume-upload")}>
+            Upload resume
+          </Button>
+        }
+      />
+    );
+  }
+
+  const rankedRoles = rankRoles(roles, skills);
   const recommendations = rankedRoles.slice(0, 3);
   const strongMatches = rankedRoles.filter((role) => role.match >= 50).length;
   const topSkills = [...skills].sort((a, b) => b.level - a.level).slice(0, 5);
@@ -151,7 +170,7 @@ export default function Dashboard() {
           gap: 2,
         }}
       >
-        <MetricCard label="Career readiness" value={dashboardStats.readiness} suffix="/ 100" icon={TrendingUp} trend="+6 since last analysis" />
+        <MetricCard label="Career readiness" value={analysis.score} suffix="/ 100" icon={TrendingUp} trend={analysis.scoreBand} />
         <MetricCard label="Skills detected" value={skills.length} suffix="skills" icon={BarChart3} accent={tokens.violet} />
         <MetricCard label="Role matches · 50%+" value={strongMatches} suffix="roles" icon={Compass} accent="#0F8A63" />
         <MetricCard label="Roadmap progress" value={roadmapProgress} suffix="% complete" icon={RouteIcon} accent="#C2771E" />

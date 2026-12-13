@@ -192,8 +192,8 @@ export default function ResumeUpload() {
             >
               <Lock size={14} color={tokens.textMuted} style={{ marginTop: 3, flexShrink: 0 }} />
               <Typography sx={{ fontSize: 12, color: tokens.textMuted, lineHeight: 1.6 }}>
-                In this demo the file is processed in your browser session and never uploaded to a
-                third-party service.
+                Your PDF is uploaded to the CareerAI server for text extraction. It is stored in
+                your account and is not sent to any third-party AI service while AI is disabled.
               </Typography>
             </Box>
           </DashboardCard>

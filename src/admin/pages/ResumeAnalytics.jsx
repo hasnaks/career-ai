@@ -150,7 +150,7 @@ export default function ResumeAnalytics() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Resume analytics"
-        subtitle="Track upload volume, analysis success and the skills students show most often. All values are sample data."
+        subtitle="Track upload volume, analysis success and the skills students show most often."
         actions={
           <Button
             variant="outlined"

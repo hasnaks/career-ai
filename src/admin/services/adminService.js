@@ -123,3 +123,30 @@ export async function savePlatformItem(entity, payload) {
   await delay(350);
   return { ...payload, id: payload.id ?? `${entity}_${Date.now()}` };
 }
+
+export async function updateStudentStatus(id, status) {
+  if (!USE_MOCK) {
+    const response = await api.updateAdminStudentStatus(id, status);
+    return response.data;
+  }
+  await delay(250);
+  return { id, status };
+}
+
+export async function updateFeedbackStatus(id, payload) {
+  if (!USE_MOCK) {
+    const response = await api.updateAdminFeedbackStatus(id, payload);
+    return response.data;
+  }
+  await delay(250);
+  return { id, ...payload };
+}
+
+export async function changeAdminPassword(payload) {
+  if (!USE_MOCK) {
+    const response = await api.changeAdminPassword(payload);
+    return response.data;
+  }
+  await delay(300);
+  return { message: "Password change needs backend support." };
+}

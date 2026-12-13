@@ -14,13 +14,13 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <CareerProvider>
-          <StudentAuthProvider>
+        <StudentAuthProvider>
+          <CareerProvider>
             <AdminAuthProvider>
               <App />
             </AdminAuthProvider>
-          </StudentAuthProvider>
-        </CareerProvider>
+          </CareerProvider>
+        </StudentAuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   </React.StrictMode>

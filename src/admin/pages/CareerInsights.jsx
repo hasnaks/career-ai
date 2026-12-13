@@ -44,7 +44,7 @@ export default function CareerInsights() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Career insights"
-        subtitle="See which roles the platform recommends most, where students want to go and which skills block them. Sample data only."
+        subtitle="See which roles the platform recommends most, where students want to go and which skills block them."
       />
 
       {error && (
@@ -218,9 +218,7 @@ export default function CareerInsights() {
         }}
       >
         <Typography sx={{ fontSize: 12, color: tokens.textMuted, lineHeight: 1.7 }}>
-          These figures are demo values for the admin UI. When the backend is live, replace
-          <code style={{ margin: "0 4px", color: tokens.ink }}>getCareerInsights()</code>
-          with the aggregated response from the Express API.
+          These figures are aggregated from live student, analysis and recommendation records in MongoDB.
         </Typography>
       </Box>
     </Stack>

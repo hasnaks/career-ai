@@ -201,7 +201,7 @@ export default function Login() {
             </Stack>
 
             <Typography sx={{ fontSize: 11.5, color: "#71809F" }}>
-              Demo build · sample data only
+Development build · demo accounts
             </Typography>
           </Box>
 
@@ -270,7 +270,7 @@ export default function Login() {
                   }
                   label={<Typography sx={{ fontSize: 12.5 }}>Keep me signed in</Typography>}
                 />
-                <Typography sx={{ fontSize: 12, color: tokens.textMuted }}>Demo session</Typography>
+                <Typography sx={{ fontSize: 12, color: tokens.textMuted }}>Secure session</Typography>
               </Stack>
 
               <Button

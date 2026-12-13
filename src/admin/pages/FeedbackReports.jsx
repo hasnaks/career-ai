@@ -21,7 +21,7 @@ import AdminTable from "../components/AdminTable";
 import StatCard from "../components/StatCard";
 import useAdminData from "../hooks/useAdminData";
 import useAdminToast from "../components/AdminToast";
-import { getFeedback } from "../services/adminService";
+import { getFeedback, updateFeedbackStatus } from "../services/adminService";
 import { formatDate } from "../../utils/matching";
 
 const STATUS_STYLES = {
@@ -112,10 +112,15 @@ export default function FeedbackReports() {
   }, [items]);
   const maxRating = Math.max(1, ...Object.values(ratingCounts));
 
-  const setItemStatus = (item, nextStatus) => {
-    setOverrides((current) => ({ ...current, [item.id]: nextStatus }));
-    setSelected((current) => (current?.id === item.id ? { ...current, status: nextStatus } : current));
-    notify(`Report marked ${nextStatus.toLowerCase()} · demo action`, nextStatus === "Resolved" ? "success" : "info");
+  const setItemStatus = async (item, nextStatus) => {
+    try {
+      await updateFeedbackStatus(item.id, { status: nextStatus });
+      setOverrides((current) => ({ ...current, [item.id]: nextStatus }));
+      setSelected((current) => (current?.id === item.id ? { ...current, status: nextStatus } : current));
+      notify(`Report marked ${nextStatus.toLowerCase()}`, nextStatus === "Resolved" ? "success" : "info");
+    } catch (error) {
+      notify(error.message || "Could not update the report", "error");
+    }
   };
 
   const columns = [
@@ -188,7 +193,7 @@ export default function FeedbackReports() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Feedback & reports"
-        subtitle="Review student feedback, platform ratings and reported issues. Status changes are local to this demo."
+        subtitle="Review student feedback, platform ratings and reported issues. Status changes update the real record."
       />
 
       <Box
@@ -377,8 +382,7 @@ export default function FeedbackReports() {
                 }}
               >
                 <Typography sx={{ fontSize: 11.5, color: tokens.textMuted, lineHeight: 1.65 }}>
-                  Replies and status updates are demonstration only. The backend team should add an
-                  audit trail for real moderation actions.
+Status changes are saved to the database. Replying to a student is not supported yet.
                 </Typography>
               </Box>
             </DialogContent>

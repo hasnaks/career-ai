@@ -70,7 +70,7 @@ export default function AppLayout() {
           }}
         >
           <Typography sx={{ fontSize: 12, color: "#8A97B5" }}>
-            CareerAI · Demo workspace with sample data until the backend is connected.
+            CareerAI · Connected to the CareerAI API.
           </Typography>
         </Box>
       </Box>

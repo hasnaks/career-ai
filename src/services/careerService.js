@@ -9,7 +9,7 @@ import {
 import { rankRoles, matchPercentage, matchedSkills, missingSkills } from "../utils/matching";
 import * as api from "./api";
 
-// Flip to "false" through VITE_USE_MOCK once the Express backend is live.
+// Flip to "false" through VITE_USE_MOCK to use the Express backend.
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,7 +28,9 @@ export async function analyzeResumeFile(file, onProgress) {
       onProgress(Math.round((event.loaded / event.total) * 60));
     });
     const resumeId = upload.data?.resumeId ?? upload.data?.id;
+    onProgress?.(75);
     const result = await api.analyzeResume({ resumeId, fileName: file.name });
+    onProgress?.(100);
     return result.data;
   }
 
@@ -47,23 +49,55 @@ export async function analyzeResumeFile(file, onProgress) {
   };
 }
 
+/** Latest saved analysis, or null when the student has none yet. */
 export async function getAnalysis() {
   if (!USE_MOCK) {
-    const response = await api.getResult(analysisResult.id);
-    return response.data;
+    try {
+      const response = await api.getLatestAnalysis();
+      return response.data;
+    } catch (error) {
+      if (error.status === 404) return null;
+      throw error;
+    }
   }
   await delay(120);
   return copy(analysisResult);
 }
 
+export async function getAnalysisHistory() {
+  if (!USE_MOCK) {
+    const response = await api.getAnalysisHistory();
+    return (response.data?.results ?? []).map((item) => ({
+      id: item.id,
+      title: item.title,
+      fileName: item.fileName,
+      type: "Resume analysis",
+      score: item.score,
+      date: item.date,
+      status: item.status,
+    }));
+  }
+  await delay(80);
+  return copy(recentAnalyses);
+}
+
+/** Roles used by the skill gap selector and the dashboard. */
 export async function getSkillRoles() {
   if (!USE_MOCK) {
-    // The backend contract returns the role catalogue alongside gap analysis.
-    const response = await api.requestSkillGap({ roleId: null, skills: [] });
+    const response = await api.getRoles();
     return response.data?.roles ?? [];
   }
   await delay(80);
   return copy(jobRoles);
+}
+
+export async function getSkillCatalog() {
+  if (!USE_MOCK) {
+    const response = await api.getSkillCatalog();
+    return (response.data?.skills ?? []).map((skill) => skill.name);
+  }
+  await delay(40);
+  return copy(jobRoles.flatMap((role) => role.requiredSkills.map((skill) => skill.name)));
 }
 
 export async function getSkillGap(roleId, skills) {
@@ -92,11 +126,28 @@ export async function getRecommendations(skills) {
 
 export async function getRoadmap(roleId = "full-stack") {
   if (!USE_MOCK) {
-    const response = await api.getResult(`roadmap-${roleId}`);
+    const response = await api.getRoadmap(roleId);
     return response.data;
   }
   await delay(120);
   return copy(learningRoadmap);
+}
+
+/** Persist one topic check. Returns the updated roadmap. */
+export async function saveRoadmapProgress(roleId, phaseId, topicName, done) {
+  if (USE_MOCK) return null;
+  const response = await api.saveRoadmapProgress(roleId, { phaseId, topicName, done });
+  return response.data;
+}
+
+/** Clear all progress for a roadmap. */
+export async function resetRoadmapProgress(roleId, roadmap) {
+  if (USE_MOCK) return null;
+  const topics = (roadmap?.phases ?? []).flatMap((phase) =>
+    phase.topics.map((topic) => ({ phaseId: phase.id, topicName: topic.name, done: false }))
+  );
+  const response = await api.saveRoadmapProgress(roleId, { topics });
+  return response.data;
 }
 
 export function getDashboardSnapshot() {

@@ -16,7 +16,7 @@ import { tokens } from "../../theme";
 import AdminPageHeader from "../components/AdminPageHeader";
 import useAdminToast from "../components/AdminToast";
 import { useAdminAuth } from "../context/AdminAuthContext";
-import { saveAdminSettings } from "../services/adminService";
+import { changeAdminPassword, saveAdminSettings } from "../services/adminService";
 import { demoAdminCredentials } from "../services/adminMockData";
 
 export default function AdminSettings() {
@@ -52,7 +52,7 @@ export default function AdminSettings() {
     setSaving(true);
     try {
       await saveAdminSettings({ profile, notifications, security });
-      notify("Settings saved · demo action");
+      notify("Settings saved");
     } catch (err) {
       notify(err.message || "Could not save settings", "error");
     } finally {
@@ -60,7 +60,7 @@ export default function AdminSettings() {
     }
   };
 
-  const handlePassword = (event) => {
+  const handlePassword = async (event) => {
     event.preventDefault();
     setPasswordError("");
     if (!password.current || !password.next || !password.confirm) {
@@ -75,15 +75,23 @@ export default function AdminSettings() {
       setPasswordError("The new passwords do not match.");
       return;
     }
-    setPassword({ current: "", next: "", confirm: "" });
-    notify("Password change needs backend support · nothing was sent", "info");
+    try {
+      await changeAdminPassword({
+        currentPassword: password.current,
+        newPassword: password.next,
+      });
+      setPassword({ current: "", next: "", confirm: "" });
+      notify("Password updated");
+    } catch (error) {
+      setPasswordError(error.message || "Could not change the password.");
+    }
   };
 
   return (
     <Stack spacing={3}>
       <AdminPageHeader
         title="Admin settings"
-        subtitle="Manage your admin profile, notification preferences and session security. Settings are not persisted until the backend is connected."
+        subtitle="Manage your admin profile, notification preferences and session security. Changes are saved to your account."
       />
 
       <Alert

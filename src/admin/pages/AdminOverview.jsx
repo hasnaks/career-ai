@@ -111,7 +111,7 @@ export default function AdminOverview() {
   const handleExport = () => {
     if (!data) return;
     const rows = [
-      ["CareerAI platform overview (sample data)"],
+      ["CareerAI platform overview"],
       [],
       ["Metric", "Value", "Change", "Note"],
       ...metrics.map((item) => [item.label, item.value, item.delta, item.helper]),
@@ -127,7 +127,7 @@ export default function AdminOverview() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Platform overview"
-        subtitle="A live view of student activity, resume analyses and career recommendations. Values are demo data until the backend is connected."
+        subtitle="A live view of student activity, resume analyses and career recommendations from the database."
         actions={
           <Button
             variant="outlined"

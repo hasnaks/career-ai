@@ -71,7 +71,7 @@ export default function PlatformManagement() {
   const togglePublish = async (entity, item, label) => {
     const nextStatus = item.status === "Published" ? "Draft" : "Published";
     update(entity, item.id, { status: nextStatus });
-    notify(`${label} set to ${nextStatus.toLowerCase()} · demo action`, nextStatus === "Published" ? "success" : "info");
+    notify(`${label} set to ${nextStatus.toLowerCase()}`, nextStatus === "Published" ? "success" : "info");
     try {
       await savePlatformItem(entity, { ...item, status: nextStatus });
     } catch {
@@ -92,7 +92,7 @@ export default function PlatformManagement() {
     try {
       const saved = await savePlatformItem("categories", payload);
       setData((current) => ({ ...current, categories: [{ ...payload, id: saved.id }, ...current.categories] }));
-      notify("Career category added · demo data");
+      notify("Career category added");
       setCategoryForm({ name: "", description: "" });
       setCategoryDialog(false);
     } catch (err) {
@@ -116,7 +116,7 @@ export default function PlatformManagement() {
     try {
       const saved = await savePlatformItem("resources", payload);
       setData((current) => ({ ...current, resources: [{ ...payload, id: saved.id }, ...current.resources] }));
-      notify("Learning resource added · demo data");
+      notify("Learning resource added");
       setResourceForm({ title: "", type: "Guide", duration: "", skill: "" });
       setResourceDialog(false);
     } catch (err) {
@@ -147,7 +147,7 @@ export default function PlatformManagement() {
         ...current,
         roles: current.roles.map((item) => (item.id === payload.id ? payload : item)),
       }));
-      notify(`${payload.title} updated · demo action`);
+      notify(`${payload.title} updated`);
       setRoleDialog(null);
     } catch (err) {
       notify(err.message || "Could not update the role", "error");
@@ -294,7 +294,7 @@ export default function PlatformManagement() {
     <Stack spacing={3}>
       <AdminPageHeader
         title="Platform management"
-        subtitle="Maintain the career categories, role profiles, learning roadmaps and resources that power student recommendations. Changes are demo-only."
+        subtitle="Maintain the career categories, role profiles, learning roadmaps and resources that power student recommendations."
         actions={
           <Button
             variant="contained"
