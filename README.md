@@ -182,7 +182,7 @@ in `src/` is unchanged in this phase.
 | Student and admin auth, JWT, roles | Real. Passwords are hashed with bcrypt. Roles are read from MongoDB on every request. |
 | PDF upload and text extraction | Real. Text-based PDFs only; scanned image PDFs are rejected with a clear message. |
 | Resume analysis | **Rule-based**, not AI. Skills, structure, score and suggestions come from documented keyword and structure rules. The response includes `analysisSource: "rules"` and a notice. |
-| AI analysis | Optional and **disabled by default**. Enable it with `AI_ENABLED` and `AI_API_KEY`. On any AI error the rules result is returned and labelled. |
+| AI analysis | Optional and **disabled by default**. Enable it with `AI_ENABLED` and `AI_API_KEY`. Any provider error (no credits, bad key, timeout, rate limit) returns the rules result with the `rules` label and a notice. |
 | Skill gap and role matches | Real data from `careerRoles` and your skill list, using the same weighted formula as the frontend. |
 | Roadmaps and progress | Stored per student in MongoDB. |
 | Admin pages | Real aggregates from MongoDB. Student status, feedback status and password changes save to the database. |
@@ -236,10 +236,52 @@ database.
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | Token signing secret and lifetime (default 8h). The server refuses to start without a secret. |
 | `SEED_STUDENT_EMAIL`, `SEED_STUDENT_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Development accounts created by the seed script. Passwords are hashed before storage. |
 | `MAX_RESUME_MB` | Upload limit (default 10 MB, matching the frontend). |
-| `AI_ENABLED`, `AI_API_KEY`, `AI_MODEL`, `AI_API_BASE_URL`, `AI_TIMEOUT_MS` | Optional OpenAI-compatible AI provider. Keep disabled until a key exists. |
+| `AI_ENABLED`, `AI_API_KEY`, `AI_MODEL`, `AI_API_BASE_URL`, `AI_TIMEOUT_MS` | Optional OpenAI-compatible AI provider. Keep disabled until a key exists. See [AI settings](#ai-settings) for OpenAI and Gemini values. |
 | `SEED_RESET`, `SEED_FORCE_PASSWORD` | `SEED_RESET=true` wipes and rebuilds the sample data. `SEED_FORCE_PASSWORD=true` re-hashes the seed passwords. |
 
 Never commit `server/.env`. Keys stay on the server.
+
+### AI settings
+
+The AI features call any provider that follows the OpenAI chat completions API. The provider only
+adds explanations and text to the result. Scores and matches always come from the rules engine, so
+the app works with AI off.
+
+OpenAI:
+
+```
+AI_ENABLED=true
+AI_API_KEY=sk-...
+AI_API_BASE_URL=https://api.openai.com/v1
+AI_MODEL=gpt-4o-mini
+AI_TIMEOUT_MS=20000
+```
+
+The OpenAI account needs credits. A key without credits answers `429 insufficient_quota`.
+
+Google Gemini (free tier, OpenAI-compatible endpoint):
+
+1. Create a key at https://aistudio.google.com/apikey.
+2. Set these values in `server/.env` and restart the API.
+
+```
+AI_ENABLED=true
+AI_API_KEY=your-gemini-key
+AI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+AI_MODEL=gemini-2.5-flash
+AI_TIMEOUT_MS=20000
+```
+
+`GET /api/health` shows `aiEnabled: true` when the switch is on and a key is set.
+
+**Fallback to rules.** When the provider fails or has no credits, the request still succeeds. The
+app returns the rules result and says so: `analysisSource: "rules"` with the notice "AI analysis
+failed. Rule-based analysis was used instead." Skill gap and recommendations set
+`gapAnalysisSource` and `recommendationSource` the same way. When the provider works, the labels
+read `ai`. The labels always show which method made the text.
+
+To test the failure path, set `AI_ENABLED=true` with a wrong `AI_API_BASE_URL` and run an analysis.
+It must return a rules result and the fallback notice.
 
 ### Scripts
 
@@ -411,8 +453,9 @@ The frontend now uses the real API by default:
 
 ## Known gaps
 
-- AI is off by default and has not been run against a live provider in this build; the rules path is
-  tested. Set the three AI variables to try it, then re-check the analysis output.
+- AI is off by default. A live OpenAI key was tested: the account had no credits, so every call
+  fell back to rules and the labels stayed correct. The AI success path still needs a funded key or
+  a free Gemini key to be checked end to end.
 - "Average session" is not tracked, so the admin overview shows `—` for it instead of a made-up number.
 - Roadmap content is generated from curated topic and resource samples, not a live course catalogue.
 - No refresh tokens, password reset email or rate limiting yet.
