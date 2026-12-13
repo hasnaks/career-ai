@@ -210,13 +210,27 @@ mkdir -p server/.data/mongo
 
 For MongoDB Atlas, set `MONGODB_URI` in `server/.env` and leave the local server off.
 
+### Switch from local MongoDB to Atlas
+
+1. Sign in at https://cloud.mongodb.com and create a free M0 cluster.
+2. **Database Access**: add a database user with a password.
+3. **Network Access**: add your IP address. Use `0.0.0.0/0` only for short testing.
+4. **Clusters → Connect → Drivers**: copy the `mongodb+srv://...` string and add the database
+   name, for example `...mongodb.net/careerai`.
+5. Open `server/.env` and set `MONGODB_URI=<that string>`. Keep this file out of git.
+6. Run `cd server && npm run seed` to fill the cluster, then restart the API.
+
+The URI contains the database password. Keep it on the server only. Do not put it in the
+frontend and do not send it in chat. To run the tests against Atlas, pass a separate test database:
+`TEST_MONGODB_URI="<uri>/careerai_test" npm test` (the test drops that database).
+
 ### Environment variables (`server/.env`)
 
 | Name | Purpose |
 |---|---|
 | `PORT`, `HOST` | API port and bind address. A `PORT` already set in the shell wins over `.env`. |
 | `CLIENT_ORIGIN` | Comma-separated browser origins for CORS. Any `localhost` port is also allowed. |
-| `MONGODB_URI`, `MONGODB_DB` | Database connection. Empty URI means `mongodb://127.0.0.1:27017/careerai`. |
+| `MONGODB_URI`, `MONGODB_DB` | Database connection. Empty URI means `mongodb://127.0.0.1:27017/careerai`. Set it to the Atlas `mongodb+srv://` string to use Atlas. |
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | Token signing secret and lifetime (default 8h). The server refuses to start without a secret. |
 | `SEED_STUDENT_EMAIL`, `SEED_STUDENT_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Development accounts created by the seed script. Passwords are hashed before storage. |
 | `MAX_RESUME_MB` | Upload limit (default 10 MB, matching the frontend). |
